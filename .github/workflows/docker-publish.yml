@@ -70,6 +70,14 @@ jobs:
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache,mode=max
           provenance: false
 
+      - name: 📄 Update Docker Hub description
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ secrets.DOCKERHUB_USERNAME }}/cffootballbypass-docker
+          readme-filepath: ./DOCKERHUB_README.md
+
       - name: ✅ Build complete
         run: |
           echo "🎉 Image published successfully!"
