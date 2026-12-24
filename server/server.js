@@ -15,6 +15,7 @@ const { Database } = require("./database");
 const { Auth } = require("./auth");
 const { BypassEngine } = require("./bypass");
 const { NotificationManager } = require("./notification/manager");
+const { UpdateChecker } = require("./updates");
 const { apiRoutes } = require("./routes/api");
 const { metricsRoutes } = require("./routes/metrics");
 const { CloudflaredManager } = require("./cloudflared");
@@ -57,6 +58,8 @@ async function main() {
 
   // ── Notifications ─────────────────────────────────────────────
   const notifications = new NotificationManager(db);
+
+  const updates = new UpdateChecker(db, notifications);
 
   // ── Bypass engine ─────────────────────────────────────────────
   const bypass = new BypassEngine(db, notifications);
@@ -267,7 +270,7 @@ async function main() {
   );
 
   // ── API routes (authenticated) ────────────────────────────────
-  app.use("/api", apiLimiter, apiRoutes(db, auth, bypass, notifications, cloudflared));
+  app.use("/api", apiLimiter, apiRoutes(db, auth, bypass, notifications, cloudflared, updates));
 
   // ── Prometheus metrics ────────────────────────────────────────
   app.use("/metrics", metricsRoutes(db, bypass));
@@ -335,12 +338,14 @@ async function main() {
     console.log(`[Server] http://${HOST}:${PORT}`);
     console.log(`[Server] Prometheus metrics: /metrics`);
     bypass.start().catch(err => console.error("[Bypass] Start error:", err));
+    updates.start();
     cloudflared.start().catch(err => console.error("[Cloudflared] Start error:", err));
   });
 
   // ── Graceful shutdown ─────────────────────────────────────────
   const shutdown = () => {
     console.log("\n[Server] Shutting down...");
+    updates.stop();
     cloudflared.stop();
     bypass.stop();
     server.close(() => {

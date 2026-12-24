@@ -1,6 +1,6 @@
 {
   "name": "cffootballbypass-panel",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "CF Football Bypass — Monitoring panel & autonomous Cloudflare proxy manager",
   "main": "server/server.js",
   "scripts": {

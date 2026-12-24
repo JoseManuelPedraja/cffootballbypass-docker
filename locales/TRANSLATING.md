@@ -24,7 +24,7 @@ Want to see CF Football Bypass in your language? Contributions are welcome!
     "name": "Your Language Name",
     "code": "xx",
     "author": "Your Name or GitHub username",
-    "version": "3.1.0"
+    "version": "3.2.0"
   }
 }
 ```

@@ -39,6 +39,7 @@ const EVENT_MAP = {
   bypass_deactivate: "on_bypass_deactivate",
   error: "on_error",
   feed_stale: "on_feed_stale",
+  update: null, // every active channel
 };
 
 class NotificationManager {
@@ -60,12 +61,13 @@ class NotificationManager {
   async send(event, data) {
     const notifications = (await this.db.getNotifications()).filter((n) => n.enabled);
     const column = EVENT_MAP[event];
-    if (!column) return;
+    if (column === undefined) return 0;
+    let sent = 0;
 
     const now = Date.now();
 
     for (const notif of notifications) {
-      if (!notif[column]) continue;
+      if (column && !notif[column]) continue;
 
       const throttleKey = `${notif.id}:${event}`;
       if (this.lastSent[throttleKey] && now - this.lastSent[throttleKey] < this.throttleMs) {
@@ -79,6 +81,7 @@ class NotificationManager {
         const provider = new ProviderClass(notif.config);
         await provider.send(data);
         this.lastSent[throttleKey] = now;
+        sent++;
         await this.db.addLog("notification", `Notificación ${notif.type} enviada: ${notif.name}`, {
           event,
           provider: notif.type,
@@ -90,6 +93,8 @@ class NotificationManager {
         });
       }
     }
+
+    return sent;
   }
 
   async test(type, config) {
