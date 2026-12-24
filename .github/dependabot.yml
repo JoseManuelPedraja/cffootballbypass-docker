@@ -52,6 +52,14 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "*/docker-nextcloud"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "php"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "wordpress"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
     directory: "/"
@@ -103,6 +111,14 @@ updates:
       - dependency-name: "*/docker-odoo"
         update-types: ["version-update:semver-major"]
       - dependency-name: "*/docker-nextcloud"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "php"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "wordpress"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
