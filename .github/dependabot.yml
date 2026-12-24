@@ -1,38 +1,134 @@
+# Avisos de actualizaciones. Llegan juntas en una sola propuesta y nada se fusiona solo.
 version: 2
 updates:
-  - package-ecosystem: "npm"
+  - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
-      timezone: "Europe/Madrid"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "npm"
-    commit-message:
-      prefix: "chore(deps):"
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    groups:
+      contenedores:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Bases de datos: solo parches. Los saltos de versión se hacen a mano y con copia.
+      - dependency-name: "mariadb"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "percona"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "*/mariadb*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "*/mysql*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Estos guardan datos con su propio formato: nunca un salto grande solo.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*/postgres*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "postgis/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mongo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "valkey/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "elasticsearch"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nextcloud"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "odoo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "prestashop/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ghcr.io/surmod/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*/docker-odoo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*/docker-nextcloud"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
-      timezone: "Europe/Madrid"
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "chore(deps):"
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    groups:
+      imagen-base:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Bases de datos: solo parches. Los saltos de versión se hacen a mano y con copia.
+      - dependency-name: "mariadb"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "percona"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "*/mariadb*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "*/mysql*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Estos guardan datos con su propio formato: nunca un salto grande solo.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*/postgres*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "postgis/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mongo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "valkey/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "elasticsearch"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nextcloud"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "odoo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "prestashop/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ghcr.io/surmod/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*/docker-odoo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*/docker-nextcloud"
+        update-types: ["version-update:semver-major"]
 
-  - package-ecosystem: "github-actions"
+  - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
-      timezone: "Europe/Madrid"
-    labels:
-      - "dependencies"
-      - "ci"
-    commit-message:
-      prefix: "chore(ci):"
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    groups:
+      paquetes:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Los cambios de versión grande se hacen a mano. Los avisos de seguridad llegan igual.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    groups:
+      acciones:
+        patterns: ["*"]
