@@ -60,7 +60,7 @@ function metricsRoutes(db, bypass) {
     const token = authHeader?.replace("Bearer ", "") || apiKey;
 
     if (token) {
-      const key = db.validateApiKey(token);
+      const key = await db.validateApiKey(token);
       if (!key || (!key.permissions.includes("metrics") && !key.permissions.includes("admin"))) {
         return res.status(401).send("Unauthorized");
       }

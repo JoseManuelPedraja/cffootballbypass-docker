@@ -3,12 +3,12 @@
     "name": "English",
     "code": "en",
     "author": "SurMod",
-    "version": "3.0.0"
+    "version": "3.1.0"
   },
   "app": {
     "name": "CF Football Bypass",
     "panel": "Panel",
-    "version": "v3.0.0"
+    "version": "v3.1.0"
   },
   "nav": {
     "status": "Status",

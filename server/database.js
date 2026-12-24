@@ -25,8 +25,14 @@ class Database {
           user: process.env.CFB_DB_USER || "cfb",
           password: process.env.CFB_DB_PASS || "",
           database: process.env.CFB_DB_NAME || "cfb_panel",
+          timezone: "Z",
         },
-        pool: { min: 2, max: 10 },
+        pool: {
+          min: 0,
+          max: 10,
+          // Dates are always written and read as UTC
+          afterCreate: (conn, cb) => conn.query("SET time_zone = '+00:00'", (err) => cb(err, conn)),
+        },
       });
     } else if (this.type === "postgres" || this.type === "postgresql") {
       this.type = "postgres";
@@ -39,7 +45,7 @@ class Database {
           password: process.env.CFB_DB_PASS || "",
           database: process.env.CFB_DB_NAME || "cfb_panel",
         },
-        pool: { min: 2, max: 10 },
+        pool: { min: 0, max: 10 },
       });
     } else {
       this.type = "sqlite";
@@ -59,6 +65,19 @@ class Database {
     }
 
     await this.runMigrations();
+  }
+
+  // Inserts one row and returns its id on every supported database
+  async insertRow(table, row) {
+    const query = this.knex(table).insert(row);
+    const [res] = await (this.type === "postgres" ? query.returning("id") : query);
+    return typeof res === "object" ? res.id : res;
+  }
+
+  // Same format the database uses for CURRENT_TIMESTAMP, so both compare well
+  dbTime(ms) {
+    const date = new Date(ms);
+    return this.type === "sqlite" ? date.toISOString().slice(0, 19).replace("T", " ") : date;
   }
 
   async runMigrations() {
@@ -260,7 +279,7 @@ class Database {
   }
 
   async createUser(username, passwordHash) {
-    const [id] = await this.knex("users").insert({ username, password_hash: passwordHash });
+    const id = await this.insertRow("users", { username, password_hash: passwordHash });
     return this.getUserById(id);
   }
 
@@ -300,7 +319,7 @@ class Database {
 
   async getUserCount() {
     const [row] = await this.knex("users").count("* as count");
-    return row.count;
+    return Number(row.count);
   }
 
   // ── Settings ───────────────────────────────────────────────────
@@ -334,7 +353,7 @@ class Database {
   }
 
   async addDomain(domain, record, type, cfCredentialId) {
-    const [id] = await this.knex("domains").insert({
+    const id = await this.insertRow("domains", {
       domain,
       record: record || "@",
       type: type || "A",
@@ -391,7 +410,7 @@ class Database {
       return data.id;
     }
     const enc = this.encrypt(data.api_token);
-    const [id] = await this.knex("cf_credentials").insert({
+    const id = await this.insertRow("cf_credentials", {
       label: data.label || "Default",
       auth_type: data.auth_type,
       api_token_enc: enc,
@@ -412,7 +431,7 @@ class Database {
       await trx("cf_credentials").where("id", id).del();
       if (deleteDomains) {
         const remaining = await trx("cf_credentials").count("* as count").first();
-        if (!remaining || remaining.count === 0) {
+        if (!remaining || Number(remaining.count) === 0) {
           await trx("domains").del();
         }
       }
@@ -436,7 +455,7 @@ class Database {
 
   async addNotification(data) {
     const enc = this.encrypt(JSON.stringify(data.config));
-    const [id] = await this.knex("notifications").insert({
+    const id = await this.insertRow("notifications", {
       type: data.type,
       name: data.name,
       config_enc: enc,
@@ -529,8 +548,8 @@ class Database {
 
   async pruneOldLogs() {
     const days = parseInt((await this.getSetting("log_retention_days")) || "30", 10);
-    const cutoff = new Date(Date.now() - days * 86400000).toISOString();
-    const auditCutoff = new Date(Date.now() - 90 * 86400000).toISOString();
+    const cutoff = this.dbTime(Date.now() - days * 86400000);
+    const auditCutoff = this.dbTime(Date.now() - 90 * 86400000);
     await this.knex("logs").where("created_at", "<", cutoff).del();
     await this.knex("check_history").where("created_at", "<", cutoff).del();
     await this.knex("audit_log").where("created_at", "<", auditCutoff).del();
@@ -549,7 +568,7 @@ class Database {
   }
 
   async getCheckHistory(hours = 24) {
-    const since = new Date(Date.now() - hours * 3600000).toISOString();
+    const since = this.dbTime(Date.now() - hours * 3600000);
     return this.knex("check_history").where("created_at", ">", since).orderBy("created_at");
   }
 

@@ -4,9 +4,10 @@ const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
 const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const cookieParser = require("cookie-parser");
 const session = require("express-session");
+const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
@@ -18,17 +19,29 @@ const { apiRoutes } = require("./routes/api");
 const { metricsRoutes } = require("./routes/metrics");
 const { CloudflaredManager } = require("./cloudflared");
 
+const { version } = require("../package.json");
+
 const PORT = parseInt(process.env.CFB_PORT || "3001", 10);
 const HOST = process.env.CFB_HOST || "0.0.0.0";
 const DATA_DIR = process.env.CFB_DATA_DIR || "/app/data";
 const TRUST_PROXY = process.env.CFB_TRUST_PROXY || "false";
-const SESSION_SECRET =
-  process.env.CFB_SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+
+// Without CFB_SESSION_SECRET, a random one is kept in the data directory so
+// sessions survive a restart
+function sessionSecret() {
+  if (process.env.CFB_SESSION_SECRET) return process.env.CFB_SESSION_SECRET;
+  const file = path.join(DATA_DIR, ".session_secret");
+  if (fs.existsSync(file)) return fs.readFileSync(file, "utf8").trim();
+  const secret = crypto.randomBytes(32).toString("hex");
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(file, secret, { mode: 0o600 });
+  return secret;
+}
 
 async function main() {
   console.log(`
 ┌─────────────────────────────────────────────┐
-│   CF Football Bypass — Panel v3.0.0         │
+│   ${`CF Football Bypass — Panel v${version}`.padEnd(42)}│
 │   Monitoring & Cloudflare proxy manager     │
 └─────────────────────────────────────────────┘
 `);
@@ -81,10 +94,15 @@ async function main() {
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: false }));
   app.use(cookieParser());
+  // Express 5 deja req.body sin definir cuando la petición no lleva cuerpo
+  app.use((req, res, next) => {
+    req.body ??= {};
+    next();
+  });
 
   // ── Session ───────────────────────────────────────────────────
   const sessionMiddleware = session({
-    secret: SESSION_SECRET,
+    secret: sessionSecret(),
     name: "cfb.sid",
     resave: false,
     saveUninitialized: false,
@@ -118,6 +136,9 @@ async function main() {
   app.post("/api/auth/login", loginLimiter, async (req, res) => {
     try {
       const { username, password, totp } = req.body;
+      if (typeof username !== "string" || typeof password !== "string" || !username || !password) {
+        return res.status(400).json({ error: "Usuario y contraseña requeridos" });
+      }
       const result = await auth.login(username, password, totp, req.ip);
       if (result.requireTotp) {
         return res.json({ requireTotp: true });
@@ -165,7 +186,7 @@ async function main() {
         return res.status(400).json({ error: "Ya existe un administrador" });
       }
       const { username, password } = req.body;
-      if (!username || !password || password.length < 8) {
+      if (typeof username !== "string" || typeof password !== "string" || !username || password.length < 8) {
         return res.status(400).json({
           error: "Usuario requerido. Contraseña mínimo 8 caracteres.",
         });
@@ -256,7 +277,7 @@ async function main() {
   app.use("/locales", express.static(path.join(__dirname, "..", "locales")));
 
   // SPA fallback
-  app.get("*", (req, res) => {
+  app.get("/{*path}", (req, res) => {
     if (req.accepts("html")) {
       res.sendFile(path.join(__dirname, "..", "public", "index.html"));
     } else {

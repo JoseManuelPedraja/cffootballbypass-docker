@@ -11,7 +11,7 @@ class CloudflareClient {
   }
 
   getHeaders() {
-    const headers = { "Content-Type": "application/json", "User-Agent": "CFB-Panel/3.0" };
+    const headers = { "Content-Type": "application/json", "User-Agent": "CFB-Panel" };
     if (this.authType === "global") {
       headers["X-Auth-Email"] = this.email;
       headers["X-Auth-Key"] = this.apiToken;

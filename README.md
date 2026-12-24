@@ -124,7 +124,7 @@ volumes:
 |----------|---------|-------------|
 | `CFB_PORT` | `3001` | Puerto HTTP |
 | `CFB_DATA_DIR` | `/app/data` | Directorio de datos persistentes |
-| `CFB_SESSION_SECRET` | auto-generado | Clave de cifrado de sesiones (¡cámbialo en producción!) |
+| `CFB_SESSION_SECRET` | auto-generado | Clave de cifrado de sesiones (se guarda en el volumen de datos) |
 | `CFB_TRUST_PROXY` | `false` | `true` si usas proxy inverso (Traefik, nginx, Caddy, cloudflared) |
 | `CFB_DB_TYPE` | `sqlite` | `sqlite`, `mysql`, `mariadb`, `postgres` |
 | `CFB_DB_HOST` | `localhost` | Host de la base de datos |
@@ -373,7 +373,7 @@ curl http://tu-servidor:3001/metrics?token=TU_API_KEY
 
 ### Recomendaciones para producción
 
-1. **Establece `CFB_SESSION_SECRET`** — si no lo configuras, se genera uno nuevo en cada reinicio y las sesiones se pierden
+1. **Establece `CFB_SESSION_SECRET`** — si no lo configuras, se genera uno y se guarda en el volumen de datos
 2. **Usa HTTPS** — via cloudflared (más fácil), Traefik o nginx con Let's Encrypt
 3. **Activa `CFB_TRUST_PROXY=true`** — necesario detrás de cualquier proxy inverso para que las cookies secure funcionen
 4. **Activa 2FA** — en Seguridad → Autenticación de dos factores

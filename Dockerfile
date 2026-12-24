@@ -1,9 +1,9 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 LABEL org.opencontainers.image.source="https://github.com/JoseManuelPedraja/cffootballbypass-docker"
 LABEL org.opencontainers.image.title="CF Football Bypass Panel"
 LABEL org.opencontainers.image.description="Monitoring dashboard & autonomous Cloudflare proxy manager"
-LABEL org.opencontainers.image.version="3.0.0"
+LABEL org.opencontainers.image.version="3.1.0"
 
 ARG TARGETARCH
 RUN apk add --no-cache tini \
@@ -37,7 +37,7 @@ EXPOSE 3001
 VOLUME ["/app/data"]
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
-    CMD node -e "fetch('http://localhost:3001/api/auth/setup-required').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+    CMD node -e "fetch('http://127.0.0.1:'+process.env.CFB_PORT+'/api/auth/setup-required').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "server/server.js"]
