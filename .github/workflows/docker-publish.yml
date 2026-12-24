@@ -60,6 +60,20 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,scope=${{ matrix.platform }},mode=max
 
+      - name: Start the image and wait until it is healthy
+        if: github.event_name != 'pull_request'
+        run: |
+          docker run -d --name test --health-interval=3s --health-start-period=30s \
+            "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}"
+          for i in $(seq 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' test)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs test
+          echo "Status: $status"
+          [ "$status" = healthy ]
+
       - name: Export digest
         if: github.event_name != 'pull_request'
         run: |
