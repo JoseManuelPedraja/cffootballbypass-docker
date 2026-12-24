@@ -32,7 +32,7 @@ class EmailProvider {
       from: this.config.from,
       to: this.config.to,
       subject: data.title,
-      text: `${data.message}\n\n-- CF Football Bypass Panel v3.0`,
+      text: `${data.message}\n\n-- CF Football Bypass Panel`,
     });
   }
 }

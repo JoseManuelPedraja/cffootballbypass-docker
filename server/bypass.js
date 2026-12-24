@@ -3,6 +3,7 @@
 const { EventEmitter } = require("events");
 const dns = require("dns").promises;
 const { CloudflareClient } = require("./cloudflare");
+const { parseFeed, parseTimestamp } = require("./feed");
 
 class BypassEngine extends EventEmitter {
   constructor(db, notifications) {
@@ -26,9 +27,30 @@ class BypassEngine extends EventEmitter {
       feedAge: 0,
     };
     this.domainResults = [];
+    // Registros en «solo DNS» por un bloqueo: { nombre: { ips, since } }
+    this.held = {};
+  }
+
+  /** Al reiniciar el contenedor hay que recordar qué se había desactivado y el modo elegido. */
+  async loadState() {
+    try {
+      const saved = JSON.parse((await this.db.getSetting("bypass_state")) || "{}");
+      this.mode = saved.mode || this.mode;
+      this.bypassActive = !!saved.bypassActive;
+      this.lastChange = saved.lastChange || null;
+      this.held = saved.held || {};
+    } catch (err) {
+      console.error("[Bypass] Estado guardado ilegible:", err.message);
+    }
+  }
+
+  async saveState() {
+    const { mode, bypassActive, lastChange, held } = this;
+    await this.db.setSetting("bypass_state", JSON.stringify({ mode, bypassActive, lastChange, held }));
   }
 
   async start() {
+    await this.loadState();
     this.cf = null;
     const creds = await this.db.getCfCredentials();
     if (creds && creds.api_token && creds.zone_id) {
@@ -43,6 +65,13 @@ class BypassEngine extends EventEmitter {
     this.running = true;
     this.runCheck();
     this.timer = setInterval(() => this.runCheck(), interval * 1000);
+  }
+
+  /** Cada dominio usa la cuenta de Cloudflare con la que se dio de alta. */
+  async clientFor(dom, defaultCreds) {
+    if (!dom.cf_credential_id || dom.cf_credential_id === defaultCreds.id) return this.cf;
+    const creds = await this.db.getCfCredentials(dom.cf_credential_id);
+    return creds && creds.api_token && creds.zone_id ? new CloudflareClient(creds) : this.cf;
   }
 
   stop() {
@@ -71,6 +100,7 @@ class BypassEngine extends EventEmitter {
   async setMode(mode) {
     if (!["auto", "force_off", "force_on", "paused"].includes(mode)) return;
     this.mode = mode;
+    await this.saveState();
     await this.db.addLog("panel", `Modo cambiado a: ${mode}`);
     this.emit("statusChange", this.getStatus());
     if (mode !== "paused") this.runCheck();
@@ -113,7 +143,7 @@ class BypassEngine extends EventEmitter {
     let feedData;
     try {
       const resp = await fetch(feedUrl, {
-        headers: { "User-Agent": "CFB-Panel/3.0" },
+        headers: { "User-Agent": "CFB-Panel" },
         signal: AbortSignal.timeout(25000),
       });
       if (resp.ok) {
@@ -149,7 +179,7 @@ class BypassEngine extends EventEmitter {
     let feedStale = false;
     let feedAgeHours = 0;
     if (feedData.lastUpdate) {
-      const feedTs = new Date(feedData.lastUpdate).getTime();
+      const feedTs = parseTimestamp(feedData.lastUpdate);
       const now = Date.now();
       feedAgeHours = (now - feedTs) / 3600000;
       if (feedAgeHours >= staleHours) {
@@ -158,24 +188,24 @@ class BypassEngine extends EventEmitter {
     }
 
     // Count blocked IPs & ISPs
-    let blockedIps = 0;
-    let blockedIsps = 0;
-    const ispSet = new Set();
-
-    if (!feedStale && feedData.ips) {
-      for (const [, val] of Object.entries(feedData.ips)) {
-        if (val === true || (typeof val === "object" && val.blocked)) {
-          blockedIps++;
-          if (typeof val === "object" && val.isp) ispSet.add(val.isp);
-        }
+    let blockedSet = new Set();
+    let ispSet = new Set();
+    if (!feedStale) {
+      try {
+        const parsed = parseFeed(feedData, staleHours);
+        blockedSet = parsed.blockedIps;
+        ispSet = parsed.isps;
+      } catch (err) {
+        // Sin datos fiables no se toca Cloudflare
+        await this.db.addLog("error", `Feed error: ${err.message}`);
+        this.lastCheck = new Date().toISOString();
+        this.emit("statusChange", this.getStatus());
+        this.notifications.send("error", { title: "[CFB] Feed no válido", message: `Error: ${err.message}` });
+        return;
       }
     }
-    if (!feedStale && feedData.isps) {
-      for (const [name, val] of Object.entries(feedData.isps)) {
-        if (val.blocked) ispSet.add(name);
-      }
-    }
-    blockedIsps = ispSet.size;
+    const blockedIps = blockedSet.size;
+    const blockedIsps = ispSet.size;
 
     let generalBlocked = false;
     if (blockedIps > 0 && !feedStale) {
@@ -214,15 +244,12 @@ class BypassEngine extends EventEmitter {
         resolvedIps = [];
       }
 
-      if (resolvedIps.length > 0 && !feedStale && feedData.ips) {
-        for (const ip of resolvedIps) {
-          const entry = feedData.ips[ip];
-          if (entry === true || (typeof entry === "object" && entry.blocked)) {
-            domainBlocked = true;
-            break;
-          }
-        }
-      }
+      const blockedNow = resolvedIps.filter((ip) => blockedSet.has(ip));
+      domainBlocked = blockedNow.length > 0;
+      // En «solo DNS» el dominio ya no resuelve a las IP de Cloudflare: hay que
+      // seguir mirando las que estaban bloqueadas, o se reactivaría antes de tiempo.
+      const held = this.held[fullname];
+      const stillBlocked = !!held && held.ips.some((ip) => blockedSet.has(ip));
 
       let shouldDisable = false;
       let reason = "domain_clear";
@@ -241,14 +268,21 @@ class BypassEngine extends EventEmitter {
           shouldDisable = true;
           reason = "override_general";
         }
-        if (
-          !shouldDisable &&
-          this.bypassActive &&
-          this.lastChange &&
-          now - new Date(this.lastChange).getTime() < cooldownMs
-        ) {
+        if (!shouldDisable && stillBlocked) {
+          shouldDisable = true;
+          reason = "waiting_previous_ips";
+        } else if (!shouldDisable && held && now - held.since < cooldownMs) {
           shouldDisable = true;
           reason = "cooldown";
+        }
+
+        if (!shouldDisable) {
+          delete this.held[fullname];
+        } else if (reason === "domain_blocked" || reason === "override_general") {
+          this.held[fullname] = {
+            ips: [...new Set([...(held ? held.ips : []), ...blockedNow])],
+            since: held ? held.since : now,
+          };
         }
       }
 
@@ -257,7 +291,8 @@ class BypassEngine extends EventEmitter {
 
       let apiStatus = "pending";
       try {
-        await this.cf.setProxy(dom.domain, fullname, dom.type, desiredProxy);
+        const cf = await this.clientFor(dom, creds);
+        await cf.setProxy(dom.domain, fullname, dom.type, desiredProxy);
         apiStatus = "ok";
       } catch (err) {
         apiStatus = `error: ${err.message}`;
@@ -308,6 +343,7 @@ class BypassEngine extends EventEmitter {
       });
     }
 
+    await this.saveState();
     await this.db.addCheckHistory({
       blocked_ips: blockedIps,
       blocked_isps: blockedIsps,

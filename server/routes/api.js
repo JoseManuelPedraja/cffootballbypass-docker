@@ -336,7 +336,7 @@ function apiRoutes(db, auth, bypass, notifications, cloudflared) {
         const resp = await fetch(
           "https://api.github.com/repos/JoseManuelPedraja/cffootballbypass-docker/releases/latest",
           {
-            headers: { "User-Agent": "CFB-Panel/3.0" },
+            headers: { "User-Agent": "CFB-Panel" },
             signal: AbortSignal.timeout(5000),
           }
         );
