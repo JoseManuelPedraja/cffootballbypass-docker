@@ -3,12 +3,12 @@
     "name": "English",
     "code": "en",
     "author": "SurMod",
-    "version": "3.1.0"
+    "version": "3.2.0"
   },
   "app": {
     "name": "CF Football Bypass",
     "panel": "Panel",
-    "version": "v3.1.0"
+    "version": "v3.2.0"
   },
   "nav": {
     "status": "Status",
@@ -251,7 +251,8 @@
     "translate_desc": "Want CF Football Bypass in your language? Contribute translations on GitHub.",
     "update_new": "New version available",
     "update_current": "Current version",
-    "update_view": "View release"
+    "update_view": "View release",
+    "update_how": "To update, in the folder of the panel:"
   },
   "common": {
     "save": "Save",

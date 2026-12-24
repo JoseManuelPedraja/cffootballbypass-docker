@@ -10,6 +10,7 @@ const App = (() => {
   let currentView = null;
   let socket = null;
   let status = {};
+  let update = null;
   let user = null;
   let _deletedDomainIds = [];
 
@@ -346,7 +347,7 @@ const App = (() => {
   async function loadStatus(container) {
     container.innerHTML = `<p>${t("common.loading")}</p>`;
     try {
-      status = await api("GET", "/status");
+      [status, { update }] = await Promise.all([api("GET", "/status"), api("GET", "/update")]);
       renderStatus();
     } catch {
       container.innerHTML = `<p>${t("common.error")}</p>`;
@@ -393,6 +394,7 @@ const App = (() => {
         : `<span class="pill pill-on"><span class="pill-dot"></span>Sin bloqueos</span>`);
 
     main.innerHTML = `
+      ${updateBanner(update)}
       <div class="page-header">
         <div>
           <h1>${t("status.title")}</h1>
@@ -457,6 +459,19 @@ const App = (() => {
       ${renderDnsTable(s.domainResults || s.domains || [])}
       ${renderRecentActivity(s.recentLogs || [])}
     `;
+  }
+
+  function updateBanner(u) {
+    if (!u) return "";
+    return `
+      <div class="alert-warn" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px">
+        <div style="flex:1 1 260px;min-width:0">
+          <strong>${t("about.update_new")}: v${esc(u.version)}</strong>
+          <div style="font-size:13px;margin-top:2px;opacity:.85">${t("about.update_current")}: v${esc(u.current)}. ${t("about.update_how")}</div>
+          <code style="display:block;margin-top:6px;overflow-wrap:anywhere;user-select:all">${esc(u.command)}</code>
+        </div>
+        <a href="${esc(u.url)}" target="_blank" rel="noopener" class="btn btn-sm">${t("about.update_view")}</a>
+      </div>`;
   }
 
   function renderDnsTable(domains) {
@@ -946,16 +961,7 @@ const App = (() => {
         </div>
       </div>
 
-      ${info.updateAvailable ? `
-      <div class="alert-warn" style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:8px;margin-bottom:0">
-        <span style="font-size:18px">&#9888;</span>
-        <div style="flex:1">
-          <strong>${t("about.update_new") || "Nueva versión disponible"}: v${esc(info.latestVersion)}</strong>
-          <div style="font-size:13px;margin-top:2px;opacity:.85">${t("about.update_current") || "Versión actual"}: v${esc(info.version)}</div>
-        </div>
-        <a href="${esc(info.releaseUrl)}" target="_blank" rel="noopener" class="btn btn-sm" style="white-space:nowrap">${t("about.update_view") || "Ver release"}</a>
-      </div>
-      ` : ""}
+      ${updateBanner(info.update)}
 
       <div class="card">
         <div class="stats-grid">

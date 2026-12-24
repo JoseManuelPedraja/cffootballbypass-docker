@@ -4,7 +4,7 @@ const express = require("express");
 const { NotificationManager } = require("../notification/manager");
 const { CloudflareClient } = require("../cloudflare");
 
-function apiRoutes(db, auth, bypass, notifications, cloudflared) {
+function apiRoutes(db, auth, bypass, notifications, cloudflared, updates) {
   const router = express.Router();
 
   const requireSession = auth.requireAuth();
@@ -20,6 +20,10 @@ function apiRoutes(db, auth, bypass, notifications, cloudflared) {
       if (apiKey) return res.json(bypass.getStatus());
     }
     res.status(401).json({ error: "No autenticado" });
+  });
+
+  router.get("/update", requireSession, async (req, res) => {
+    res.json({ update: await updates.get() });
   });
 
   // ── Domains ────────────────────────────────────────────────────
@@ -330,24 +334,7 @@ function apiRoutes(db, auth, bypass, notifications, cloudflared) {
       dbType: db.type,
     };
 
-    const updateCheck = await db.getSetting("update_check");
-    if (updateCheck !== "0") {
-      try {
-        const resp = await fetch(
-          "https://api.github.com/repos/JoseManuelPedraja/cffootballbypass-docker/releases/latest",
-          {
-            headers: { "User-Agent": "CFB-Panel" },
-            signal: AbortSignal.timeout(5000),
-          }
-        );
-        if (resp.ok) {
-          const release = await resp.json();
-          info.latestVersion = release.tag_name?.replace(/^v/, "");
-          info.releaseUrl = release.html_url;
-          info.updateAvailable = info.latestVersion !== info.version;
-        }
-      } catch { /* ignore */ }
-    }
+    info.update = await updates.get();
 
     res.json(info);
   });

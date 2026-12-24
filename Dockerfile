@@ -3,7 +3,7 @@ FROM node:24-alpine
 LABEL org.opencontainers.image.source="https://github.com/JoseManuelPedraja/cffootballbypass-docker"
 LABEL org.opencontainers.image.title="CF Football Bypass Panel"
 LABEL org.opencontainers.image.description="Monitoring dashboard & autonomous Cloudflare proxy manager"
-LABEL org.opencontainers.image.version="3.1.0"
+LABEL org.opencontainers.image.version="3.2.0"
 
 ARG TARGETARCH
 RUN apk add --no-cache tini \
